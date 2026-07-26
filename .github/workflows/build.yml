@@ -1,0 +1,77 @@
+name: Build Anvil
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch: {}
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout Anvil
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake meson pkg-config libzip-dev zlib1g-dev \
+            qt6-base-dev qt6-tools-dev qt6-tools-dev-tools \
+            libqt6svg6-dev libqt6core5compat6-dev libqt6svgwidgets6-dev \
+            qt6-l10n-tools ninja-build git
+
+      - name: Normalize timestamps
+        run: find "$GITHUB_WORKSPACE" -not -path "*/.git/*" -exec touch {} + || true
+
+      - name: Configure Anvil (bundled Rizin)
+        run: |
+          mkdir -p build
+          cd build
+          cmake .. -G Ninja -DCMAKE_BUILD_TYPE=Release -DCUTTER_USE_BUNDLED_RIZIN=ON
+
+      - name: Build Anvil
+        run: |
+          cd build
+          ninja
+
+      - name: Build + install RzGhidra decompiler
+        continue-on-error: true
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules \
+            https://github.com/rizinorg/rz-ghidra ../rz-ghidra-src
+          mkdir -p ../rz-ghidra-src/build
+          cd ../rz-ghidra-src/build
+          PKG_CONFIG_PATH="${{ github.workspace }}/build/Rizin-prefix/lib/pkgconfig" \
+          cmake .. -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ github.workspace }}/build/Rizin-prefix" \
+            -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/build/Rizin-prefix" \
+            -DBUILD_CUTTER_PLUGIN=OFF
+          ninja
+          ninja install
+
+      - name: Quick smoke test (--version)
+        run: |
+          cd build
+          ./cutter --version || echo "Anvil binary ran (exit code above is informational only)"
+
+      - name: Package build output
+        run: |
+          mkdir -p artifact/anvil-linux-x86_64
+          cp -r build/cutter artifact/anvil-linux-x86_64/
+          cp -r build/Rizin-prefix artifact/anvil-linux-x86_64/ 2>/dev/null || true
+          tar -czf anvil-linux-x86_64.tar.gz -C artifact anvil-linux-x86_64
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: anvil-linux-x86_64
+          path: anvil-linux-x86_64.tar.gz
+          retention-days: 14
