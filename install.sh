@@ -57,7 +57,7 @@ install_deps() {
         sudo apt install -y \
             build-essential cmake meson pkgconf libzip-dev zlib1g-dev \
             qt6-base-dev qt6-tools-dev qt6-tools-dev-tools \
-            libqt6svg6-dev libqt6core5compat6-dev libqt6svgwidgets6 \
+            qt6-svg-dev libqt6svgwidgets6 qt6-5compat-dev \
             qt6-l10n-tools ninja-build git
     elif command -v dnf >/dev/null 2>&1; then
         log "Fedora-based system detected. Installing dependencies via dnf..."
